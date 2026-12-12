@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ゆれ線工房（ラインボイル加工）</title>
+<meta name="description" content="画像の線をコマごとに揺らすラインボイル加工ツール。生成AIを使わず、端末の中の計算だけで処理します。" />
+<meta name="theme-color" content="#2f7d5b" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<!-- 見出しを揺らすためのフィルター(3コマ分) -->
+<svg class="filters" aria-hidden="true" width="0" height="0">
+  <filter id="boil-1"><feTurbulence baseFrequency="0.05" seed="3" result="n" /><feDisplacementMap in="SourceGraphic" in2="n" scale="4" /></filter>
+  <filter id="boil-2"><feTurbulence baseFrequency="0.05" seed="11" result="n" /><feDisplacementMap in="SourceGraphic" in2="n" scale="4" /></filter>
+  <filter id="boil-3"><feTurbulence baseFrequency="0.05" seed="27" result="n" /><feDisplacementMap in="SourceGraphic" in2="n" scale="4" /></filter>
+</svg>
+
+<header class="app-header">
+  <div>
+    <h1>ゆれ線工房</h1>
+    <p>画像の線をコマごとに揺らすラインボイル加工。生成AIは使わず、画像は端末の外へ送られません。</p>
+  </div>
+  <div class="header-actions">
+    <button type="button" id="install" class="btn" hidden>アプリとして追加</button>
+    <span class="samples">見本
+      <button type="button" class="btn small" data-sample="doodle">らくがき</button>
+      <button type="button" class="btn small" data-sample="lettering">文字</button>
+    </span>
+    <button type="button" id="open" class="btn primary">画像を開く</button>
+    <input type="file" id="file" accept="image/*" hidden />
+  </div>
+</header>
+
+<main class="layout">
+  <div class="work">
+    <section class="stage-area" aria-label="プレビュー">
+      <div class="stage" id="stage">
+        <div class="paper">
+          <canvas id="view" aria-label="加工結果のプレビュー"></canvas>
+          <canvas id="mask" aria-label="揺らさない範囲" hidden></canvas>
+        </div>
+      </div>
+      <p id="status" class="status" role="status"></p>
+
+      <div class="transport">
+        <button type="button" id="play" class="btn play">停止</button>
+        <div class="xsheet-wrap">
+          <div class="xsheet">
+            <div id="playhead" class="playhead" aria-hidden="true"></div>
+            <div id="cels" class="cels" aria-label="タイムシート(1秒ぶん)"></div>
+          </div>
+          <p id="timing" class="timing"></p>
+        </div>
+      </div>
+
+      <div class="tools">
+        <button type="button" id="onion" class="btn small" aria-pressed="false" title="前のコマを赤、次のコマを青で重ねます">透かし重ね</button>
+        <button type="button" id="compare" class="btn small" title="押している間、元の画像を表示します">長押しで元画像</button>
+        <button type="button" id="protect" class="btn small" aria-pressed="false" title="目や文字など、揺らしたくない場所を塗ります">固定ブラシ</button>
+      </div>
+      <div id="brush-panel" class="brush-panel" hidden>
+        <div class="segmented" role="radiogroup" aria-label="ブラシの種類">
+          <input type="radio" name="brush" id="brush-paint" value="paint" checked /><label for="brush-paint">塗って固定</label>
+          <input type="radio" name="brush" id="brush-erase" value="erase" /><label for="brush-erase">消しゴム</label>
+        </div>
+        <label class="brush-size">太さ<input type="range" id="brush-size" min="8" max="140" value="42" /></label>
+        <button type="button" id="clear-mask" class="btn small">全部消す</button>
+      </div>
+    </section>
+
+    <section class="export-area" aria-label="書き出し">
+      <h2>書き出し</h2>
+      <div class="export-options">
+        <label>大きさ(長辺)
+          <select id="size">
+            <option value="512">512px</option>
+            <option value="800">800px</option>
+            <option value="1200">1200px</option>
+            <option value="1600">1600px</option>
+            <option value="0">原寸(最大4096px)</option>
+          </select>
+        </label>
+        <label>動画の長さ
+          <select id="seconds">
+            <option value="3">3秒</option>
+            <option value="5">5秒</option>
+            <option value="8">8秒</option>
+            <option value="10">10秒</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="dither" />GIFのグラデーションをなめらかに</label>
+      </div>
+      <div class="exports">
+        <button type="button" class="btn export" data-format="gif"><b>GIF</b><small>SNS・ブログ向け</small></button>
+        <button type="button" class="btn export" data-format="apng"><b>APNG</b><small>半透明もきれい</small></button>
+        <button type="button" class="btn export" data-format="video"><b>動画</b><small id="video-kind">ループ動画</small></button>
+        <button type="button" class="btn export" data-format="zip"><b>連番PNG</b><small>動画ソフトの素材</small></button>
+        <button type="button" class="btn export" data-format="sheet"><b>コマ一覧</b><small>1枚の画像に並べる</small></button>
+      </div>
+      <div id="result" class="result" hidden>
+        <p id="result-note"></p>
+        <img id="result-image" alt="書き出した画像" hidden />
+        <video id="result-video" controls loop muted playsinline hidden></video>
+        <div class="row">
+          <a id="download" class="btn primary">保存</a>
+          <button type="button" id="share" class="btn" hidden>共有…</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="controls" aria-label="設定">
+    <h2>おすすめ設定</h2>
+    <div id="presets" class="presets"></div>
+
+    <h2>加工の種類</h2>
+    <div class="segmented grid" role="radiogroup" aria-label="加工の種類">
+      <input type="radio" name="mode" id="mode-edge" value="edge" /><label for="mode-edge">線を揺らす</label>
+      <input type="radio" name="mode" id="mode-whole" value="whole" /><label for="mode-whole">全体を揺らす</label>
+      <input type="radio" name="mode" id="mode-offset" value="offset" /><label for="mode-offset">色ずれ</label>
+      <input type="radio" name="mode" id="mode-sketch" value="sketch" /><label for="mode-sketch">線画にする</label>
+    </div>
+
+    <h2>コマ</h2>
+    <div class="sliders">
+      <label data-param="frames">描き直し枚数<input type="range" min="2" max="6" step="1" data-unit="枚" /><output></output></label>
+      <label data-param="fps">速さ<input type="range" min="3" max="16" step="1" data-unit="fps" /><output></output></label>
+    </div>
+
+    <h2>揺れ方</h2>
+    <div class="sliders">
+      <label data-param="amount">揺れ幅<input type="range" min="0" max="10" step="0.1" data-unit="px" /><output></output></label>
+      <label data-param="scale">うねりの間隔<input type="range" min="12" max="96" step="1" data-unit="px" /><output></output></label>
+      <label data-param="rough">線のざらつき<input type="range" min="0" max="3" step="0.05" data-unit="px" /><output></output></label>
+      <label data-param="pulse">太さのむら<input type="range" min="0" max="1.6" step="0.05" data-unit="px" /><output></output></label>
+      <label data-param="paper">紙のがたつき<input type="range" min="0" max="2" step="0.05" data-unit="px" /><output></output></label>
+      <label data-param="focus" data-modes="edge offset sketch">輪郭だけに効かせる<input type="range" min="0" max="1" step="0.02" data-unit="%" /><output></output></label>
+      <label data-param="colorOffset" data-modes="offset">色ずれの幅<input type="range" min="0" max="8" step="0.1" data-unit="px" /><output></output></label>
+      <label data-param="threshold" data-modes="sketch">線の拾いにくさ<input type="range" min="0.08" max="0.55" step="0.01" /><output></output></label>
+      <label data-param="wash" data-modes="sketch">元の色を残す<input type="range" min="0" max="0.75" step="0.01" data-unit="%" /><output></output></label>
+    </div>
+    <label class="color-row" data-modes="sketch">線の色<input type="color" id="ink" /></label>
+
+    <h2>背景(透明な部分)</h2>
+    <div class="segmented grid" role="radiogroup" aria-label="背景">
+      <input type="radio" name="background" id="bg-none" value="none" /><label for="bg-none">透明のまま</label>
+      <input type="radio" name="background" id="bg-cream" value="cream" /><label for="bg-cream">生成り</label>
+      <input type="radio" name="background" id="bg-white" value="white" /><label for="bg-white">白</label>
+      <input type="radio" name="background" id="bg-custom" value="custom" /><label for="bg-custom">色を指定</label>
+    </div>
+    <label class="color-row" id="bg-color-row">背景色<input type="color" id="bg-color" /></label>
+
+    <div class="row finish">
+      <button type="button" id="reroll" class="btn">揺れ方を引き直す</button>
+      <button type="button" id="reset" class="btn">初期値に戻す</button>
+    </div>
+    <p class="note">画像はドラッグ&amp;ドロップや貼り付け(Ctrl+V / ⌘V)でも開けます。スライダーはダブルクリックで初期値に戻ります。</p>
+  </section>
+</main>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
