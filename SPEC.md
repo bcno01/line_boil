@@ -54,4 +54,7 @@ python -X utf8 tests/verify.py <出力先フォルダ>
 
 ## 公開
 
-未公開（2026-12-13時点）。PWAとしてスマホ等にインストールするには`https`で配信する必要がある。
+- リポジトリ: https://github.com/bcno01/line_boil （Public、2026-12-13作成）
+- 公開URL（GitHub Pages、`main`ブランチのルート）: https://bcno01.github.io/line_boil/
+- 更新は`main`へpushすると反映される。Service Workerがcache-firstなので、**ファイルを変更したら`sw.js`の`CACHE_VERSION`を上げる**こと。
+- アプリ内ブラウザでは、公開URLのService Worker登録が失敗する（以前に公開した`tanka_image`でも同じ）。オフライン動作の確認は`localhost`か通常のブラウザで行う。
